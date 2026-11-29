@@ -31,6 +31,19 @@ const contenidoImagenPrueba = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=',
   'base64',
 )
+const clavesConfiguracion = [
+  'nombre_tienda',
+  'whatsapp',
+  'email_contacto',
+  'instagram',
+  'tiktok',
+  'ubicacion',
+  'texto_preheader',
+  'paleta_sitio',
+  'paleta_panel',
+  'url_logo',
+  'beneficios',
+]
 
 await pool.query(await readFile(join(raiz, 'db', 'schema.sql'), 'utf8'))
 
@@ -81,7 +94,7 @@ async function restaurarConfiguracionPrueba() {
            AND NOT EXISTS (
              SELECT 1 FROM banners b WHERE b.id_configuracion = cw.id_configuracion
            )`,
-        [configuracionAdminId, ['nombre_tienda', 'whatsapp', 'email_contacto', 'instagram', 'tiktok', 'ubicacion', 'texto_preheader', 'paleta_sitio', 'paleta_panel', 'url_logo'], idsOriginales],
+        [configuracionAdminId, clavesConfiguracion, idsOriginales],
       )
       if (temporales.rowCount > 0) {
         await cliente.query(
@@ -120,7 +133,7 @@ try {
        WHERE id_usuario = $1
          AND clave = ANY($2::text[])
        ORDER BY id_configuracion`,
-      [configuracionAdminId, ['nombre_tienda', 'whatsapp', 'email_contacto', 'instagram', 'tiktok', 'ubicacion', 'texto_preheader', 'paleta_sitio', 'paleta_panel', 'url_logo']],
+      [configuracionAdminId, clavesConfiguracion],
     )
     configuracionOriginal = filas.rows
   }
@@ -154,11 +167,39 @@ try {
     const { res, body } = await fetchJson(base, '/configuracion')
     verificar(res.status === 200, `GET /configuracion esperaba 200, recibió ${res.status}`)
     verificar(
-      ['nombre', 'whatsapp', 'emailContacto', 'instagram', 'tiktok', 'ubicacion', 'textoPreheader', 'paletaSitio', 'paletaPanel', 'urlLogo'].every((campo) => Object.hasOwn(body, campo)),
+      res.headers.get('content-type') === 'application/json; charset=utf-8',
+      `GET /configuracion content-type incorrecto: ${res.headers.get('content-type')}`,
+    )
+    verificar(
+      ['nombre', 'whatsapp', 'emailContacto', 'instagram', 'tiktok', 'ubicacion', 'textoPreheader', 'paletaSitio', 'paletaPanel', 'urlLogo', 'beneficios'].every((campo) => Object.hasOwn(body, campo)),
       'GET /configuracion debería devolver todos los campos del contrato',
     )
+    const beneficiosPrevios = await pool.query(
+      `SELECT valor FROM configuracion_web
+       WHERE id_usuario = $1 AND clave = 'beneficios'
+       ORDER BY id_configuracion`,
+      [configuracionAdminId],
+    )
+    const valorPrevio = beneficiosPrevios.rows[0]?.valor
+    if (valorPrevio == null || valorPrevio === '') {
+      verificar(
+        Array.isArray(body.beneficios) && body.beneficios.length === 0,
+        'GET /configuracion debería devolver beneficios: [] si no hay valor persistido',
+      )
+    } else {
+      verificar(
+        JSON.stringify(body.beneficios) === JSON.stringify(JSON.parse(valorPrevio)),
+        'GET /configuracion debería devolver los beneficios ya persistidos',
+      )
+    }
   }
 
+  const beneficiosPrueba = [
+    { id: 'pago', titulo: 'Pago seguro', texto: '  Texto con espacios  ', icono: 'pago' },
+    { id: 'envio', titulo: 'Envio gratis', texto: 'Envio sin costo en compras mayores', icono: 'envio' },
+    { id: 'atencion', titulo: 'Atencion permanente', texto: 'Estamos disponibles para ayudarte', icono: 'atencion' },
+    { id: 'cambios', titulo: 'Cambios faciles', texto: 'Cambios dentro de los treinta dias', icono: 'cambios' },
+  ]
   const urlLogoPrueba = '/imagenes/logo-abc.png'
   const configuracionPrueba = {
     nombre: `Tienda smoke ${sufijoPrueba}`,
@@ -171,6 +212,7 @@ try {
     paletaSitio: { principal: '#123456', texto: '#ffffff' },
     paletaPanel: { principal: '#654321', fondo: '#f0f0f0' },
     urlLogo: urlLogoPrueba,
+    beneficios: beneficiosPrueba,
   }
   {
     const { res, body } = await fetchJson(base, '/configuracion', {
@@ -184,6 +226,25 @@ try {
       'PUT /configuracion debería devolver los valores persistidos',
     )
     verificar(body.urlLogo === urlLogoPrueba, 'PUT /configuracion debería devolver urlLogo tal cual se envió, sin normalizarla')
+    verificar(
+      JSON.stringify(body.beneficios) === JSON.stringify(beneficiosPrueba),
+      'PUT /configuracion debería devolver los beneficios en el orden enviado y con los textos tal cual',
+    )
+    verificar(
+      body.beneficios.map((beneficio) => beneficio.id).join(',') === 'pago,envio,atencion,cambios',
+      'PUT /configuracion debería respetar el orden de los ids enviados',
+    )
+    const filaBeneficios = await pool.query(
+      `SELECT valor FROM configuracion_web
+       WHERE id_usuario = $1 AND clave = 'beneficios'
+       ORDER BY id_configuracion DESC LIMIT 1`,
+      [configuracionAdminId],
+    )
+    verificar(
+      filaBeneficios.rowCount === 1 &&
+        JSON.stringify(JSON.parse(filaBeneficios.rows[0].valor)) === JSON.stringify(beneficiosPrueba),
+      'PUT /configuracion debería persistir beneficios como un único valor JSON con clave beneficios',
+    )
     const filaLogo = await pool.query(
       `SELECT valor FROM configuracion_web
        WHERE id_usuario = $1 AND clave = 'url_logo'
@@ -200,6 +261,43 @@ try {
       'GET /configuracion debería leer los cambios guardados',
     )
     verificar(bodyGet.urlLogo === urlLogoPrueba, 'GET /configuracion debería devolver la URL guardada tal cual')
+    verificar(
+      JSON.stringify(bodyGet.beneficios) === JSON.stringify(beneficiosPrueba),
+      'GET /configuracion debería devolver los beneficios persistidos sin reescribirlos',
+    )
+  }
+
+  {
+    const beneficioUnico = [{
+      id: 'beneficio-dinamico',
+      titulo: 'Beneficio dinamico',
+      texto: 'Texto persistido',
+      icono: 'corazon',
+    }]
+    const conUno = { ...configuracionPrueba, beneficios: beneficioUnico }
+    const { res: resUno, body: bodyUno } = await fetchJson(base, '/configuracion', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(conUno),
+    })
+    verificar(
+      resUno.status === 200 &&
+        JSON.stringify(bodyUno.beneficios) === JSON.stringify(beneficioUnico),
+      'PUT /configuracion debería aceptar un beneficio con id arbitrario e icono',
+    )
+
+    const sinBeneficios = { ...configuracionPrueba, beneficios: [] }
+    const { res: resVacio, body: bodyVacio } = await fetchJson(base, '/configuracion', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sinBeneficios),
+    })
+    verificar(
+      resVacio.status === 200 &&
+        Array.isArray(bodyVacio.beneficios) &&
+        bodyVacio.beneficios.length === 0,
+      'PUT /configuracion debería aceptar un array vacio',
+    )
   }
 
   {
@@ -232,6 +330,46 @@ try {
       body: JSON.stringify({ ...configuracionPrueba, paletaSitio: [] }),
     })
     verificar(res.status === 400 && typeof body.error === 'string', 'PUT /configuracion debería rechazar paletas que no sean objetos')
+  }
+
+  {
+    const casosBeneficiosInvalidos = [
+      ['beneficios no es array', {}],
+      ['beneficios con mas de ocho elementos', [...beneficiosPrueba, beneficiosPrueba[0], beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3], beneficiosPrueba[0]]],
+      ['beneficios con id repetido', [beneficiosPrueba[0], { ...beneficiosPrueba[1], id: 'pago' }, beneficiosPrueba[2], beneficiosPrueba[3]]],
+      ['beneficios con id vacio', [{ ...beneficiosPrueba[0], id: '   ' }, beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3]]],
+      ['beneficios con icono invalido', [{ ...beneficiosPrueba[0], icono: 'desconocido' }, beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3]]],
+      ['beneficio con clave adicional', [{ ...beneficiosPrueba[0], extra: 1 }, beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3]]],
+      ['beneficio sin clave texto', [{ id: 'pago', titulo: 'Pago seguro', icono: 'pago' }, beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3]]],
+      ['titulo con solo espacios', [{ ...beneficiosPrueba[0], titulo: '   ' }, beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3]]],
+      ['titulo que no es texto', [{ ...beneficiosPrueba[0], titulo: 123 }, beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3]]],
+      ['texto vacio', [{ ...beneficiosPrueba[0], texto: '' }, beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3]]],
+      ['texto que no es texto', [{ ...beneficiosPrueba[0], texto: null }, beneficiosPrueba[1], beneficiosPrueba[2], beneficiosPrueba[3]]],
+    ]
+    for (const [descripcion, beneficios] of casosBeneficiosInvalidos) {
+      const { res, body } = await fetchJson(base, '/configuracion', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...configuracionPrueba, beneficios }),
+      })
+      verificar(
+        res.status === 400 && typeof body.error === 'string',
+        `PUT /configuracion con ${descripcion} debería responder 400 con error`,
+      )
+    }
+    const sinBeneficios = { ...configuracionPrueba }
+    delete sinBeneficios.beneficios
+    const { res, body } = await fetchJson(base, '/configuracion', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sinBeneficios),
+    })
+    verificar(res.status === 400 && typeof body.error === 'string', 'PUT /configuracion sin beneficios debería responder 400')
+    const { res: resGet, body: bodyGet } = await fetchJson(base, '/configuracion')
+    verificar(
+      resGet.status === 200 && JSON.stringify(bodyGet.beneficios) === JSON.stringify(beneficiosPrueba),
+      'Los rechazos 400 no deberían modificar los beneficios guardados',
+    )
   }
 
   {

@@ -129,3 +129,20 @@
 - **Acción:** `urlLogo` pasó a ser campo obligatorio `string | null`, persistido como `url_logo` en `configuracion_web` y devuelto tal cual; `null` quita el logo sin error.
 - **Verificación:** smoke con URL, null y 400 por tipo inválido, con restauración del valor previo; smoke manual con curl; servicios, controladores, rutas y POST /imagenes intactos.
 - **Cierre:** `./init.sh` verde (23 tareas, lint + smoke).
+
+## 2026-11-24 — configuracion-beneficios — Beneficios en la configuración de la tienda
+
+- **Objetivo:** agregar `beneficios` a GET/PUT `/configuracion` y persistirlos con la configuración, eliminando el 400 de la whitelist.
+- **Tareas:** `configuracion-beneficios` — `done` (implementer `done`, reviewer `APPROVED`).
+- **Archivos clave:** `src/domain/configuracion.js`, `src/repositories/configuracionRepository.js`, `scripts/smoke.js`, `docs/http.md`.
+- **Acción:** campo obligatorio con 4 objetos `{ id, titulo, texto }` (ids `envio`, `cambios`, `atencion`, `pago`), orden respetado, validación backend de textos no vacíos; JSON en `configuracion_web` con clave `beneficios` y `[]` cuando no hay valor guardado.
+- **Verificación:** smoke con PUT/GET, persistencia SQL, orden, `[]` inicial y casos 400, restaurando el valor previo; servicios, controladores, rutas, DDL y frontend intactos.
+- **Cierre:** `./init.sh` verde (24 tareas, lint + smoke).
+
+## 2026-11-26 — beneficios-dinamicos — Validación dinámica de beneficios
+
+- **Objetivo:** aceptar de 0 a 8 beneficios con ids arbitrarios e icono desde el catálogo.
+- **Tareas:** `configuracion-beneficios` — `done`.
+- **Archivos clave:** `src/domain/configuracion.js`, `scripts/smoke.js`, `docs/http.md`.
+- **Acción:** reemplazada la validación fija de cuatro ids por longitud máxima 8, ids únicos y no vacíos, claves exactas e iconos válidos.
+- **Verificación:** smoke backend con 0 y 1 beneficio, persistencia e invalidaciones; datos restaurados y `./init.sh` verde.

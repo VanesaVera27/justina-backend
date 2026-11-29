@@ -340,6 +340,20 @@
         "./init.sh termina verde (lint + smoke)"
       ],
       "status": "done"
+    },
+    {
+      "name": "configuracion-beneficios",
+      "title": "Beneficios dinamicos en la configuracion de la tienda",
+      "description": "Actualizar el contrato de GET /configuracion y PUT /configuracion para aceptar beneficios de cero a ocho elementos con ids arbitrarios y clave icono. Validar ids no vacios y unicos, titulo y texto no vacios, icono del catalogo y persistir el array como JSON en configuracion_web. Mantener 0 beneficios como una lista valida y conservar el orden enviado.",
+      "acceptance": [
+        "GET /configuracion expone beneficios como array y devuelve [] cuando no hay valor persistido",
+        "PUT /configuracion acepta de 0 a 8 beneficios con ids arbitrarios, titulo, texto e icono del catalogo",
+        "PUT responde 400 si beneficios no es array, supera 8, tiene ids vacios o repetidos, claves incorrectas, titulo/texto vacios o icono desconocido",
+        "PUT persiste el array en configuracion_web con clave beneficios como valor JSON y lo devuelve en la respuesta y en un GET posterior, conservando los textos tal cual se enviaron",
+        "docs/http.md documenta beneficios en el contrato de /configuracion y scripts/smoke.js cubre PUT y GET con los 4 beneficios, persistencia en SQL, el [] inicial, el orden enviado y los casos 400, restaurando el valor previo de la configuración",
+        "Sin cambios en servicios, controladores, rutas ni frontend; ./init.sh termina verde (lint + smoke)"
+      ],
+      "status": "done"
     }
   ]
 }

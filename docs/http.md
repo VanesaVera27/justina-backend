@@ -166,21 +166,31 @@ respuestas.
 
 - `GET /configuracion` devuelve un objeto con `nombre`, `whatsapp`,
   `emailContacto`, `instagram`, `tiktok`, `ubicacion`, `textoPreheader`,
-  `paletaSitio`, `paletaPanel` y `urlLogo`. Los campos sin valor persistido
-  son `null`; las paletas son objetos JSON o `null`. `urlLogo` es la URL
-  relativa del logo (`string`) o `null`, y se devuelve tal cual se guardó, sin
-  normalizarla ni resolverla.
-- `PUT /configuracion` reemplaza esos diez campos (todos obligatorios) y
+  `paletaSitio`, `paletaPanel`, `urlLogo` y `beneficios`. Los campos sin valor
+  persistido son `null`; las paletas son objetos JSON o `null`. `urlLogo` es la
+  URL relativa del logo (`string`) o `null`, y se devuelve tal cual se guardó,
+  sin normalizarla ni resolverla. `beneficios` es un array de objetos
+  `{ "id", "titulo", "texto", "icono" }` y devuelve `[]` cuando la tienda nunca guardó
+  beneficios.
+- `PUT /configuracion` reemplaza esos once campos (todos obligatorios) y
   responde `200` con la configuración guardada. `nombre` es texto no vacío;
   `whatsapp`, `emailContacto`, `instagram`, `tiktok`, `ubicacion` y
   `textoPreheader` aceptan texto o `null`; las paletas aceptan un objeto JSON o
   `null`. `urlLogo` acepta un `string` o `null`: `null` quita el logo y
   cualquier cadena se guarda y devuelve tal cual la envió el frontend (por
-  ejemplo `/imagenes/logo-abc.png`), sin validar formato de URL. No se admiten
-  campos adicionales.
+  ejemplo `/imagenes/logo-abc.png`), sin validar formato de URL. `beneficios`
+  es obligatorio y debe ser un array de cero a ocho objetos con las
+  claves `id`, `titulo`, `texto` e `icono`; los ids deben ser strings no vacíos
+  y únicos, y se respeta el orden enviado por el frontend. `icono` debe ser
+  una de las claves `envio`, `cambios`, `atencion`, `pago`, `estrella`,
+  `corazon`, `etiqueta` o `escudo`. `titulo` y `texto` deben ser strings no vacíos
+  incluso después de recortarlos; los valores se guardan y devuelven tal cual
+  se enviaron, sin recortarlos ni reescribirlos. Cualquier incumplimiento
+  responde `400` con `{ "error": "..." }`. No se admiten campos adicionales.
 - La configuración se guarda en `configuracion_web` para el primer usuario con
-  rol `Administrador`, con `url_logo` como clave del logo. Se requiere al
-  menos uno para leer o guardar.
+  rol `Administrador`, con `url_logo` como clave del logo y `beneficios` como
+  clave del array de beneficios persistido como un único valor JSON, igual que
+  las paletas. Se requiere al menos uno para leer o guardar.
 
 ## 10. Banners
 

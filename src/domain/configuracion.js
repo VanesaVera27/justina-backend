@@ -9,7 +9,21 @@ const CAMPOS = [
   'paletaSitio',
   'paletaPanel',
   'urlLogo',
+  'beneficios',
 ]
+
+const ICONOS_BENEFICIOS = [
+  'envio',
+  'cambios',
+  'atencion',
+  'pago',
+  'estrella',
+  'corazon',
+  'etiqueta',
+  'escudo',
+]
+
+const MAXIMO_BENEFICIOS = 8
 
 function lanzarError(mensaje) {
   const error = new Error(mensaje)
@@ -41,6 +55,50 @@ function validarUrlLogo(datos, campo) {
   lanzarError(`${campo} debe ser un texto o null`)
 }
 
+function validarBeneficios(datos, campo) {
+  const beneficios = datos[campo]
+  if (!Array.isArray(beneficios)) lanzarError(`${campo} debe ser un array`)
+  if (beneficios.length > MAXIMO_BENEFICIOS) {
+    lanzarError(`${campo} debe tener como maximo ${MAXIMO_BENEFICIOS} beneficios`)
+  }
+
+  const ids = []
+  for (const beneficio of beneficios) {
+    if (typeof beneficio !== 'object' || beneficio === null || Array.isArray(beneficio)) {
+      lanzarError('Cada beneficio debe ser un objeto con id, titulo, texto e icono')
+    }
+    const claves = Object.keys(beneficio).sort()
+    if (JSON.stringify(claves) !== JSON.stringify(['icono', 'id', 'texto', 'titulo'])) {
+      lanzarError('Cada beneficio debe tener exactamente las claves id, titulo, texto e icono')
+    }
+    if (typeof beneficio.id !== 'string' || beneficio.id.trim() === '') {
+      lanzarError('El id de cada beneficio debe ser un texto no vacio')
+    }
+    if (!ICONOS_BENEFICIOS.includes(beneficio.icono)) {
+      lanzarError(`El icono de cada beneficio debe ser uno de: ${ICONOS_BENEFICIOS.join(', ')}`)
+    }
+    if (typeof beneficio.titulo !== 'string' || beneficio.titulo.trim() === '') {
+      lanzarError('El titulo de cada beneficio debe ser un texto no vacio')
+    }
+    if (typeof beneficio.texto !== 'string' || beneficio.texto.trim() === '') {
+      lanzarError('El texto de cada beneficio debe ser un texto no vacio')
+    }
+    ids.push(beneficio.id)
+  }
+
+  const idsUnicos = new Set(ids)
+  if (idsUnicos.size !== ids.length) {
+    lanzarError('Los ids de beneficios no pueden repetirse')
+  }
+
+  return beneficios.map(({ id, titulo, texto, icono }) => ({
+    id,
+    titulo,
+    texto,
+    icono,
+  }))
+}
+
 export function validarConfiguracion(datos = {}) {
   if (typeof datos !== 'object' || datos === null || Array.isArray(datos)) {
     lanzarError('El cuerpo debe ser un objeto')
@@ -63,5 +121,6 @@ export function validarConfiguracion(datos = {}) {
     paletaSitio: validarPaleta(datos, 'paletaSitio'),
     paletaPanel: validarPaleta(datos, 'paletaPanel'),
     urlLogo: validarUrlLogo(datos, 'urlLogo'),
+    beneficios: validarBeneficios(datos, 'beneficios'),
   }
 }
