@@ -97,11 +97,20 @@ respuestas.
 - Los productos exponen `esDestacado` como booleano real, con default `false`.
   `POST /productos` lo acepta opcionalmente y `PATCH /productos/:id` acepta
   `true` o `false`; cualquier otro tipo responde `400` con `{ "error": "..." }`.
-- Los productos exponen `fotoPortadaUrl` como una URL de sus fotos de variante
-  o `null` para selección automática. `PATCH /productos/:id` acepta ese campo;
-  una URL no nula debe pertenecer a una foto de una variante del mismo
-  producto. Si la foto deja de existir al reemplazar fotos o quitar su
-  variante, la portada vuelve a `null`.
+- Los productos exponen `fotoPortadaUrl` como la URL de una imagen propia del
+  producto. `POST /productos` la requiere como string no vacío de hasta 500
+  caracteres; normalmente se obtiene primero desde `POST /imagenes`.
+  `PATCH /productos/:id` acepta una URL nueva con el mismo límite, pero no
+  permite enviar `null` ni un string vacío. La portada es independiente de las
+  galerías de variantes y no cambia al agregar, quitar o reemplazar sus fotos.
+- Los productos exponen `imagenPorOpcion` como un objeto o `null`, separado de
+  la portada y de las galerías de variantes. El objeto tiene la forma
+  `{ "atributo": "Color", "valores": [{ "valor": "Crema", "url": "/uploads/crema.png" }] }`.
+  Cada valor puede tener como máximo una imagen; no es necesario repetirla en
+  cada SKU/talle. Los valores sin imagen se omiten. `POST /productos` acepta el
+  campo opcionalmente y `PATCH /productos/:id` permite reemplazarlo o borrarlo
+  enviando `null`. Los nombres de valor se validan sin duplicados y las URL
+  deben ser strings no vacíos de hasta 500 caracteres.
 - `DELETE /productos/:id` es una baja lógica: marca el producto como
   `inactivo` y responde `204`; no lo elimina de la base. Responde `404` si no
   existe.
@@ -124,8 +133,8 @@ respuestas.
 - `POST /productos/:id/variantes` y
   `PATCH /productos/:productoId/variantes/:varianteId` reciben
   `multipart/form-data`: campos `sku`, `stock`, `precioUnitario` y
-  `atributos` (array JSON serializado), y archivos repetidos bajo `fotos`.
-  `POST` requiere al menos un archivo; `PATCH` permite no enviar ninguno.
+  `atributos` (array JSON serializado), y archivos opcionales repetidos bajo
+  `fotos`. Ambas operaciones aceptan variantes sin fotos.
   Cada imagen puede pesar hasta 10 MB; se admiten hasta 10 archivos
   por solicitud y tipos PNG, JPEG, GIF, WebP y AVIF, validados también por su
   firma binaria.
@@ -151,9 +160,8 @@ respuestas.
   fotos no incluidas y se descartan los archivos subidos que no fueron
   referenciados. Como máximo una foto queda como principal; si la lista no
   está vacía y ninguna lo marca, la primera queda principal. `fotos: []` es
-  válido y elimina todas las fotos de la variante. Si la galería final elimina
-  la foto usada como `fotoPortadaUrl`, el producto vuelve a `fotoPortadaUrl:
-  null`; si la conserva, la portada no cambia.
+  válido y elimina todas las fotos de la variante sin afectar la portada del
+  producto.
 - Sin el campo `fotos`, el `PATCH` conserva el comportamiento anterior: si no
   se envían archivos se conservan las fotos actuales; si se envía uno o más
   archivos, se reemplaza el conjunto por los archivos enviados en orden.

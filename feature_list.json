@@ -407,6 +407,33 @@
         "./init.sh termina verde (lint + smoke)"
       ],
       "status": "done"
+    },
+    {
+      "name": "portada_producto_independiente_variantes_sin_fotos",
+      "title": "Habilitando portada independiente y variantes sin fotos",
+      "description": "Actualizar el contrato de productos para aceptar una fotoPortadaUrl independiente de la galeria de variantes y permitir crear variantes sin imagen. Exigir portada no vacia en productos nuevos y evitar borrar la portada al cambiar fotos de variantes. Documentar el contrato y cubrirlo con smoke.",
+      "acceptance": [
+        "POST /productos requiere una fotoPortadaUrl no vacia y la persiste independientemente de las fotos de variante",
+        "PATCH /productos/:id permite cambiar la portada a una URL independiente y no permite eliminar la portada",
+        "POST /productos/:id/variantes acepta cero fotos; PATCH conserva soporte para galerias vacias",
+        "Editar o quitar fotos de variantes no elimina una portada independiente",
+        "docs/http.md y scripts/smoke.js documentan y verifican los nuevos contratos, incluyendo errores",
+        "./init.sh termina verde"
+      ],
+      "status": "done"
+    },
+    {
+      "name": "imagenes_por_valor_de_atributo",
+      "title": "Persistiendo imagenes por valor de atributo",
+      "description": "Extender el contrato de producto para guardar opcionalmente una imagen por valor de un atributo visual, independiente de las variantes/SKU, y devolver esta asociacion en GET, POST y PATCH.",
+      "acceptance": [
+        "El producto persiste una asociacion opcional { atributo, valores: [{ valor, url }] } en un campo JSONB idempotente",
+        "POST y PATCH validan atributo, valores unicos y URL; PATCH permite borrar la asociacion enviando null",
+        "GET, POST y PATCH exponen la asociacion persistida sin alterar portada ni fotos de variantes",
+        "docs/http.md y scripts/smoke.js describen y verifican persistencia, reemplazo, borrado y errores",
+        "./init.sh termina verde"
+      ],
+      "status": "done"
     }
   ]
 }

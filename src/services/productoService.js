@@ -88,13 +88,6 @@ export async function obtenerProductoPorId(id) {
 export async function editarProductoExistente(id, cambios) {
   const producto = await obtenerProductoPorId(id)
   const editado = editarProductoDominio(producto, cambios)
-  if (
-    Object.hasOwn(cambios, 'fotoPortadaUrl') &&
-    editado.fotoPortadaUrl !== null &&
-    !producto.variantes.some((variante) => variante.fotos.some((foto) => foto.url === editado.fotoPortadaUrl))
-  ) {
-    lanzarError(400, 'La fotoPortadaUrl debe ser una foto de una variante del producto')
-  }
   return conVariantes(await guardarProducto(conVariantes(editado)))
 }
 

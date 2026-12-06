@@ -65,10 +65,6 @@ export function recibirFotosVariante(req, res, next) {
       next(error)
       return
     }
-    if (req.method === 'POST' && (!req.files || req.files.length === 0)) {
-      next(lanzarError(400, 'Debes enviar al menos una imagen en el campo fotos'))
-      return
-    }
     next()
   })
 }

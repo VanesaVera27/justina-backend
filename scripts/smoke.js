@@ -857,7 +857,7 @@ try {
     verificar(Array.isArray(body), 'GET /productos debería devolver un array')
   }
 
-  // POST producto 201: sin precioUnitario ni fotos (precio derivado null)
+  // POST producto 201 con portada independiente (el precio se deriva de variantes)
   let creado
   {
     const { res, body } = await fetchJson(base, '/productos', {
@@ -868,6 +868,11 @@ try {
         descripcion: 'Mate de calabaza',
         marca: 'Justina',
         categoriaId: categoriaCreada.id,
+        fotoPortadaUrl: imagenSubida,
+        imagenPorOpcion: {
+          atributo: 'Color',
+          valores: [{ valor: 'Crema', url: imagenSubida }],
+        },
       }),
     })
     verificar(res.status === 201, `POST /productos esperaba 201, recibió ${res.status}`)
@@ -875,7 +880,14 @@ try {
     verificar(body.nombre === nombreProductoPrueba && body.marca === 'Justina', 'POST /productos debería devolver nombre y marca')
     verificar(body.precioUnitario === null, 'el producto sin variantes debería exponer precioUnitario null')
     verificar(body.categoriaId === categoriaCreada.id, 'POST /productos debería devolver categoriaId')
-    verificar(body.fotoPortadaUrl === null, 'el producto nuevo debería exponer fotoPortadaUrl null')
+    verificar(body.fotoPortadaUrl === imagenSubida, 'el producto nuevo debería guardar la portada independiente')
+    verificar(
+      body.imagenPorOpcion?.atributo === 'Color' &&
+        body.imagenPorOpcion.valores.length === 1 &&
+        body.imagenPorOpcion.valores[0].valor === 'Crema' &&
+        body.imagenPorOpcion.valores[0].url === imagenSubida,
+      'POST debería persistir una imagen compartida por valor de atributo',
+    )
     verificar(body.esDestacado === false, 'el producto nuevo debería exponer esDestacado false por default')
     verificar(body.estado === 'activo', 'POST /productos debería default a estado "activo"')
     verificar(!Number.isNaN(Date.parse(body.creadoEn)) && body.creadoEn.endsWith('Z'), 'creadoEn debería ser ISO UTC')
@@ -891,12 +903,17 @@ try {
     const { res, body } = await fetchJson(base, '/productos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nombre: nombreOtroProductoPrueba, esDestacado: true }),
+      body: JSON.stringify({
+        nombre: nombreOtroProductoPrueba,
+        esDestacado: true,
+        fotoPortadaUrl: imagenSubida,
+      }),
     })
     verificar(res.status === 201, `POST /productos con defaults esperaba 201, recibió ${res.status}`)
     verificar(body.marca === null, 'marca debería default a null')
     verificar(body.categoriaId === null, 'categoriaId debería default a null')
     verificar(body.esDestacado === true, 'POST debería aceptar y devolver esDestacado true')
+    verificar(body.fotoPortadaUrl === imagenSubida, 'POST debería aceptar una portada independiente')
     otroProducto = body
     otroProductoPruebaId = body.id
   }
@@ -1050,9 +1067,23 @@ try {
     verificar(res.status === 200, `GET /productos/:id esperaba 200, recibió ${res.status}`)
     verificar(body.id === creado.id && body.nombre === nombreProductoPrueba, 'GET /productos/:id debería devolver el producto creado')
     verificar(body.categoriaId === categoriaCreada.id, 'GET /productos/:id debería incluir categoriaId')
-    verificar(body.fotoPortadaUrl === null, 'GET /productos/:id debería incluir fotoPortadaUrl null')
+    verificar(body.fotoPortadaUrl === imagenSubida, 'GET /productos/:id debería incluir la portada independiente')
+    verificar(
+      body.imagenPorOpcion?.valores[0]?.valor === 'Crema',
+      'GET /productos/:id debería devolver la imagen por valor de atributo',
+    )
     verificar(body.esDestacado === false, 'GET /productos/:id debería incluir esDestacado false')
     verificar(Array.isArray(body.variantes) && body.variantes.length === 0, 'GET /productos/:id debería incluir variantes como array vacío por defecto')
+  }
+
+  // POST sin portada → 400
+  {
+    const { res, body } = await fetchJson(base, '/productos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nombre: `Sin portada-${sufijoPrueba}` }),
+    })
+    verificar(res.status === 400 && typeof body.error === 'string', 'POST producto sin portada debería responder 400')
   }
 
   // POST sin nombre → 400
@@ -1071,7 +1102,11 @@ try {
     const { res, body } = await fetchJson(base, '/productos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nombre: 'X', estado: 'pausado' }),
+      body: JSON.stringify({
+        nombre: 'X',
+        estado: 'pausado',
+        fotoPortadaUrl: imagenSubida,
+      }),
     })
     verificar(res.status === 400, `POST con estado inválido esperaba 400, recibió ${res.status}`)
     verificar(typeof body.error === 'string', 'POST con estado inválido debería devolver { "error": "..." }')
@@ -1082,7 +1117,11 @@ try {
     const { res, body } = await fetchJson(base, '/productos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nombre: 'X', esDestacado: 'true' }),
+      body: JSON.stringify({
+        nombre: 'X',
+        esDestacado: 'true',
+        fotoPortadaUrl: imagenSubida,
+      }),
     })
     verificar(res.status === 400, `POST con esDestacado no booleano esperaba 400, recibió ${res.status}`)
     verificar(typeof body.error === 'string', 'POST con esDestacado no booleano debería devolver { "error": "..." }')
@@ -1178,13 +1217,13 @@ try {
   }
 
   {
-    const urlPortada = primeraVariante.fotos[0].url
+    const urlPortada = `/uploads/productos/portada-independiente-${sufijoPrueba}.png`
     const { res, body } = await fetchJson(base, `/productos/${creado.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fotoPortadaUrl: urlPortada }),
     })
-    verificar(res.status === 200 && body.fotoPortadaUrl === urlPortada, 'PATCH debería guardar una foto de variante como portada')
+    verificar(res.status === 200 && body.fotoPortadaUrl === urlPortada, 'PATCH debería guardar una portada independiente')
     const { body: productoListado } = await fetchJson(base, '/productos')
     verificar(
       productoListado.find((producto) => producto.id === creado.id)?.fotoPortadaUrl === urlPortada,
@@ -1196,9 +1235,9 @@ try {
     const { res, body } = await fetchJson(base, `/productos/${creado.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fotoPortadaUrl: '/uploads/productos/no-pertenece.png' }),
+      body: JSON.stringify({ fotoPortadaUrl: '/uploads/productos/otra-portada-independiente.png' }),
     })
-    verificar(res.status === 400 && typeof body.error === 'string', 'PATCH con foto ajena al producto debería responder 400')
+    verificar(res.status === 200 && body.fotoPortadaUrl === '/uploads/productos/otra-portada-independiente.png', 'PATCH debería aceptar una portada que no pertenece a una variante')
   }
 
   {
@@ -1207,16 +1246,69 @@ try {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fotoPortadaUrl: null }),
     })
-    verificar(res.status === 200 && body.fotoPortadaUrl === null, 'PATCH fotoPortadaUrl null debería activar la selección automática')
+    verificar(res.status === 400 && typeof body.error === 'string', 'PATCH no debería permitir quitar la portada obligatoria')
   }
 
   {
     const { res, body } = await fetchJson(base, `/productos/${creado.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fotoPortadaUrl: primeraVariante.fotos[0].url }),
+      body: JSON.stringify({ fotoPortadaUrl: imagenSubida }),
     })
-    verificar(res.status === 200 && body.fotoPortadaUrl === primeraVariante.fotos[0].url, 'PATCH debería permitir restaurar una portada válida')
+    verificar(res.status === 200 && body.fotoPortadaUrl === imagenSubida, 'PATCH debería permitir mantener la portada independiente')
+  }
+
+  {
+    const imagenPorOpcion = {
+      atributo: 'Color',
+      valores: [{ valor: 'Verde', url: '/uploads/productos/verde.png' }],
+    }
+    const { res, body } = await fetchJson(base, `/productos/${creado.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imagenPorOpcion }),
+    })
+    verificar(
+      res.status === 200 &&
+        body.imagenPorOpcion?.valores[0]?.valor === 'Verde' &&
+        body.imagenPorOpcion.valores[0].url === imagenPorOpcion.valores[0].url,
+      'PATCH debería reemplazar la imagen por valor de atributo',
+    )
+
+    const { body: productoListado } = await fetchJson(base, '/productos')
+    verificar(
+      productoListado.find((producto) => producto.id === creado.id)?.imagenPorOpcion?.valores[0]?.valor === 'Verde',
+      'GET /productos debería devolver la imagen por valor persistida',
+    )
+  }
+
+  {
+    const { res, body } = await fetchJson(base, `/productos/${creado.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imagenPorOpcion: {
+          atributo: 'Color',
+          valores: [
+            { valor: 'Crema', url: imagenSubida },
+            { valor: 'crema', url: imagenSubida },
+          ],
+        },
+      }),
+    })
+    verificar(
+      res.status === 400 && typeof body.error === 'string',
+      'PATCH debería rechazar valores de atributo repetidos',
+    )
+  }
+
+  {
+    const { res, body } = await fetchJson(base, `/productos/${creado.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imagenPorOpcion: null }),
+    })
+    verificar(res.status === 200 && body.imagenPorOpcion === null, 'PATCH con null debería borrar la asociación de imágenes')
   }
 
   // PATCH con archivos reemplaza las fotos anteriores.
@@ -1319,7 +1411,7 @@ try {
       'GET /productos debería conservar nombre y valor de los atributos',
     )
     verificar(productoListado.variantes[0].fotos.length === 1, 'GET /productos debería incluir las fotos reemplazadas de la variante')
-    verificar(productoListado.fotoPortadaUrl === null, 'reemplazar la foto de portada debería volver a selección automática')
+    verificar(productoListado.fotoPortadaUrl === imagenSubida, 'la portada independiente no debería cambiar al reemplazar fotos de variante')
   }
 
   // PATCH de variante con galería final: conserva una foto existente y agrega
@@ -1379,9 +1471,9 @@ try {
     const { res: resPortada } = await fetchJson(base, `/productos/${creado.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fotoPortadaUrl: fotoExistente }),
+      body: JSON.stringify({ fotoPortadaUrl: imagenSubida }),
     })
-    verificar(resPortada.status === 200, 'se debería poder marcar una foto de la galería como portada')
+    verificar(resPortada.status === 200, 'se debería poder mantener una portada independiente al editar la galería')
 
     const formulario = new FormData()
     formulario.append('fotos', JSON.stringify([
@@ -1408,7 +1500,7 @@ try {
     )
     verificar(filas.rows.length === 2 && filas.rows.filter((fila) => fila.es_principal).length === 1, 'la base debería guardar una sola principal')
     const { body: producto } = await fetchJson(base, `/productos/${creado.id}`)
-    verificar(producto.fotoPortadaUrl === fotoExistente, 'conservar la foto de portada en la galería no debería cambiarla')
+    verificar(producto.fotoPortadaUrl === imagenSubida, 'la portada independiente no debería cambiar al editar la galería')
     primeraVariante = body
   }
 
@@ -1457,7 +1549,7 @@ try {
     )
 
     const { body: producto } = await fetchJson(base, `/productos/${creado.id}`)
-    verificar(producto.fotoPortadaUrl === null, 'eliminar la foto de portada de la galería debería limpiarla')
+    verificar(producto.fotoPortadaUrl === imagenSubida, 'eliminar fotos de variante no debería limpiar la portada independiente')
     primeraVariante = body
   }
 
@@ -1545,14 +1637,14 @@ try {
     verificar(res.status === 400 && typeof body.error === 'string', 'esPrincipal no booleano debería responder 400')
   }
 
-  // fotos: [] elimina todas las fotos y limpia la portada.
+  // fotos: [] elimina todas las fotos sin afectar la portada.
   {
     const { res: resPortada } = await fetchJson(base, `/productos/${creado.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fotoPortadaUrl: fotoNueva }),
+      body: JSON.stringify({ fotoPortadaUrl: imagenSubida }),
     })
-    verificar(resPortada.status === 200, 'se debería poder marcar la foto principal como portada antes de vaciar la galería')
+    verificar(resPortada.status === 200, 'se debería conservar la portada independiente antes de vaciar la galería')
     const formulario = new FormData()
     formulario.append('fotos', '[]')
     const { res, body } = await fetchJson(
@@ -1568,7 +1660,7 @@ try {
     )
     verificar(filas.rows.length === 0, 'fotos: [] debería borrar todas las filas de imagenes_variante')
     const { body: producto } = await fetchJson(base, `/productos/${creado.id}`)
-    verificar(producto.fotoPortadaUrl === null, 'vaciar la galería debería limpiar la foto de portada')
+    verificar(producto.fotoPortadaUrl === imagenSubida, 'vaciar la galería no debería limpiar la portada independiente')
     primeraVariante = body
   }
 
@@ -1611,9 +1703,9 @@ try {
     const { res, body } = await fetchJson(base, `/productos/${creado.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fotoPortadaUrl: varianteLocal.fotos[0].url }),
+      body: JSON.stringify({ fotoPortadaUrl: imagenSubida }),
     })
-    verificar(res.status === 200 && body.fotoPortadaUrl === varianteLocal.fotos[0].url, 'la foto de otra variante del producto también puede ser portada')
+    verificar(res.status === 200 && body.fotoPortadaUrl === imagenSubida, 'la portada debería seguir siendo independiente de las variantes')
   }
 
   // DELETE variante elimina solo la variante indicada para el producto.
@@ -1630,7 +1722,7 @@ try {
       !bodyProducto.variantes.some((variante) => variante.id === varianteLocal.id),
       'la variante eliminada no debería aparecer en el producto',
     )
-    verificar(bodyProducto.fotoPortadaUrl === null, 'eliminar la variante que aporta la portada debería limpiarla')
+    verificar(bodyProducto.fotoPortadaUrl === imagenSubida, 'eliminar una variante no debería eliminar la portada del producto')
   }
 
   {
@@ -1657,15 +1749,21 @@ try {
     verificar(res.status === 404 && typeof body.error === 'string', 'variante con imagen local inexistente debería responder 404')
   }
 
-  // POST variante con otro precio: el mínimo manda
+  // POST variante multipart sin fotos: son opcionales y el mínimo de precio manda
   {
-    const { res, body } = await fetchJson(base, `/productos/${creado.id}/variantes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sku: skuSegundaVariante, stock: 2, precioUnitario: 12000, atributos: [] }),
-    })
+    const formulario = new FormData()
+    formulario.append('sku', skuSegundaVariante)
+    formulario.append('stock', '2')
+    formulario.append('precioUnitario', '12000')
+    formulario.append('atributos', JSON.stringify([]))
+    const { res, body } = await fetchJson(
+      base,
+      `/productos/${creado.id}/variantes`,
+      { method: 'POST', body: formulario },
+    )
     verificar(res.status === 201, `POST variante con precio menor esperaba 201, recibió ${res.status}`)
     verificar(body.id !== primeraVariante.id, 'cada variante debería tener un id distinto')
+    verificar(Array.isArray(body.fotos) && body.fotos.length === 0, 'la variante nueva debería poder guardarse sin fotos')
     const { res: resGet, body: bodyGet } = await fetchJson(base, `/productos/${creado.id}`)
     verificar(resGet.status === 200 && bodyGet.precioUnitario === 12000, 'el producto debería exponer el mínimo de sus variantes')
   }

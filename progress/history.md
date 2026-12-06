@@ -112,3 +112,20 @@
 - **Archivos clave:** `src/{domain,repositories,services,controllers,routes}/{configuracion,banner}*`, `scripts/smoke.js`, `docs/http.md`.
 - **Acción:** agregados GET/PUT `/configuracion`, CRUD `/banners`, validación de IDs y PATCH parcial seguro ante actualizaciones concurrentes; el smoke verifica la URL de imagen y restaura datos.
 - **Cierre:** `./init.sh` verde (lint + smoke); revisión cerrada con fixes para rango int4 y limpieza ante fallas.
+
+## 2026-12-06 — portada_producto_independiente_variantes_sin_fotos — Portada independiente
+
+- **Objetivo:** exigir una imagen principal independiente y aceptar variantes sin fotos.
+- **Tarea:** `portada_producto_independiente_variantes_sin_fotos` (`done`).
+- **Archivos clave:** `src/domain/producto.js`, `src/services/productoService.js`, `src/repositories/productoRepository.js`, `scripts/smoke.js`, `docs/http.md`.
+- **Acción:** el contrato requiere portada al crear, permite cambiarla sin ligarla a galerías y permite variantes sin imágenes.
+- **Verificación:** `./init.sh`, `git diff --check` y `npm run smoke` pasaron.
+- **Cierre:** revisión final aprobada; frontend integrado al nuevo contrato.
+
+## 2026-12-06 — imagenes_por_valor_de_atributo — Imágenes por opción
+
+- **Objetivo:** persistir una imagen opcional por cada valor de un atributo visual, independiente de las variantes/SKU.
+- **Tarea:** `imagenes_por_valor_de_atributo` (`done`).
+- **Archivos clave:** `db/schema.sql`, dominio y repositorio de productos, `docs/http.md`, `scripts/smoke.js`.
+- **Acción:** agregado `imagenPorOpcion` JSONB; POST/PATCH validan y persisten asociaciones, PATCH acepta `null`.
+- **Verificación:** `./init.sh`, `npm run smoke` y `git diff --check` pasaron.

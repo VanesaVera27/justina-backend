@@ -13,14 +13,93 @@ function validarCategoriaId(categoriaId) {
   lanzarError(400, 'categoriaId debe ser un id positivo o null')
 }
 
-// El producto ya no tiene precioUnitario ni fotos propios: el precio es
-// derivado (minimo de sus variantes, null si no tiene) y las fotos viven en
-// las variantes. Dominio puro: valida y arma el dato de dominio.
+function validarImagenPorOpcion(imagenPorOpcion) {
+  if (imagenPorOpcion === null) return null
+  if (
+    typeof imagenPorOpcion !== 'object' ||
+    Array.isArray(imagenPorOpcion)
+  ) {
+    lanzarError(400, 'imagenPorOpcion debe ser un objeto o null')
+  }
+
+  const camposDesconocidos = Object.keys(imagenPorOpcion).filter(
+    (campo) => !['atributo', 'valores'].includes(campo),
+  )
+  if (camposDesconocidos.length > 0) {
+    lanzarError(400, `Campo no permitido en imagenPorOpcion: "${camposDesconocidos[0]}"`)
+  }
+
+  const { atributo, valores } = imagenPorOpcion
+  if (
+    typeof atributo !== 'string' ||
+    atributo.trim() === '' ||
+    atributo.trim().length > 100
+  ) {
+    lanzarError(400, 'imagenPorOpcion.atributo debe ser un string de hasta 100 caracteres')
+  }
+  if (!Array.isArray(valores)) {
+    lanzarError(400, 'imagenPorOpcion.valores debe ser un array')
+  }
+
+  const valoresVistos = new Set()
+  const valoresValidados = valores.map((item, indice) => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      lanzarError(400, `imagenPorOpcion.valores[${indice}] debe ser un objeto`)
+    }
+
+    const camposItemDesconocidos = Object.keys(item).filter(
+      (campo) => !['valor', 'url'].includes(campo),
+    )
+    if (camposItemDesconocidos.length > 0) {
+      lanzarError(
+        400,
+        `Campo no permitido en imagenPorOpcion.valores[${indice}]: "${camposItemDesconocidos[0]}"`,
+      )
+    }
+
+    if (
+      typeof item.valor !== 'string' ||
+      item.valor.trim() === '' ||
+      item.valor.trim().length > 100
+    ) {
+      lanzarError(400, `imagenPorOpcion.valores[${indice}].valor debe tener entre 1 y 100 caracteres`)
+    }
+    if (
+      typeof item.url !== 'string' ||
+      item.url.trim() === '' ||
+      item.url.trim().length > 500
+    ) {
+      lanzarError(400, `imagenPorOpcion.valores[${indice}].url debe tener entre 1 y 500 caracteres`)
+    }
+
+    const valor = item.valor.trim()
+    const claveValor = valor.toLocaleLowerCase('es')
+    if (valoresVistos.has(claveValor)) {
+      lanzarError(400, `El valor "${valor}" esta repetido en imagenPorOpcion`)
+    }
+    valoresVistos.add(claveValor)
+    return { valor, url: item.url.trim() }
+  })
+
+  return { atributo: atributo.trim(), valores: valoresValidados }
+}
+
+// El precio es derivado de las variantes; las fotos por combinacion viven en
+// ellas, mientras la portada y las imágenes por opción pertenecen al producto.
+// Dominio puro: valida y arma el dato de dominio.
 export function crearProducto(datos = {}) {
-  const { nombre, descripcion = null, marca = null, estado = 'activo', categoriaId = null, esDestacado = false } = datos
+  const { nombre, descripcion = null, marca = null, estado = 'activo', categoriaId = null, fotoPortadaUrl, imagenPorOpcion = null, esDestacado = false } = datos
 
   if (typeof nombre !== 'string' || nombre.trim() === '') {
     lanzarError(400, 'El nombre es obligatorio')
+  }
+
+  if (
+    typeof fotoPortadaUrl !== 'string' ||
+    fotoPortadaUrl.trim() === '' ||
+    fotoPortadaUrl.trim().length > 500
+  ) {
+    lanzarError(400, 'La fotoPortadaUrl es obligatoria y debe tener hasta 500 caracteres')
   }
 
   if (descripcion !== null && typeof descripcion !== 'string') {
@@ -47,7 +126,8 @@ export function crearProducto(datos = {}) {
     descripcion,
     marca: typeof marca === 'string' && marca.trim() !== '' ? marca.trim() : null,
     categoriaId: validarCategoriaId(categoriaId),
-    fotoPortadaUrl: null,
+    fotoPortadaUrl: fotoPortadaUrl.trim(),
+    imagenPorOpcion: validarImagenPorOpcion(imagenPorOpcion),
     esDestacado,
     estado,
     variantes: [],
@@ -217,6 +297,7 @@ const CAMPOS_EDITABLES = new Set([
   'estado',
   'categoriaId',
   'fotoPortadaUrl',
+  'imagenPorOpcion',
   'esDestacado',
 ])
 
@@ -267,16 +348,17 @@ export function editarProducto(producto, cambios = {}) {
 
   if ('fotoPortadaUrl' in cambios) {
     if (
-      cambios.fotoPortadaUrl !== null &&
-      (
-        typeof cambios.fotoPortadaUrl !== 'string' ||
-        cambios.fotoPortadaUrl.trim() === '' ||
-        cambios.fotoPortadaUrl.trim().length > 500
-      )
+      typeof cambios.fotoPortadaUrl !== 'string' ||
+      cambios.fotoPortadaUrl.trim() === '' ||
+      cambios.fotoPortadaUrl.trim().length > 500
     ) {
-      lanzarError(400, 'La fotoPortadaUrl debe ser un string de hasta 500 caracteres o null')
+      lanzarError(400, 'La fotoPortadaUrl es obligatoria y debe tener hasta 500 caracteres')
     }
-    editado.fotoPortadaUrl = cambios.fotoPortadaUrl === null ? null : cambios.fotoPortadaUrl.trim()
+    editado.fotoPortadaUrl = cambios.fotoPortadaUrl.trim()
+  }
+
+  if ('imagenPorOpcion' in cambios) {
+    editado.imagenPorOpcion = validarImagenPorOpcion(cambios.imagenPorOpcion)
   }
 
   if ('esDestacado' in cambios) {

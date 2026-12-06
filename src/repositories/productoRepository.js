@@ -14,23 +14,6 @@ function construirAtributos(atributosPorVariante, idVariante) {
   }))
 }
 
-async function limpiarFotoPortadaSiNoExiste(cliente, productoId) {
-  await cliente.query(
-    `UPDATE producto p
-     SET foto_portada_url = NULL
-     WHERE p.id_producto = $1
-       AND p.foto_portada_url IS NOT NULL
-       AND NOT EXISTS (
-         SELECT 1
-         FROM variante v
-         JOIN imagenes_variante i ON i.id_variante = v.id_variante
-         WHERE v.id_producto = p.id_producto
-           AND i.url = p.foto_portada_url
-       )`,
-    [productoId],
-  )
-}
-
 function construirFotos(fotosPorVariante, idVariante) {
   return (fotosPorVariante.get(idVariante) ?? []).map((fila) => ({
     url: fila.url,
@@ -113,6 +96,7 @@ function filasAProducto(filaProducto, { filas = [], atributosPorVariante = new M
     marca: filaProducto.marca,
     categoriaId: filaProducto.id_categoria == null ? null : String(filaProducto.id_categoria),
     fotoPortadaUrl: filaProducto.foto_portada_url ?? null,
+    imagenPorOpcion: filaProducto.imagen_por_opcion ?? null,
     esDestacado: Boolean(filaProducto.es_destacado),
     precioUnitario: precioDerivado,
     estado: filaProducto.activo ? 'activo' : 'inactivo',
@@ -161,10 +145,10 @@ async function guardarAtributosVariante(cliente, idVariante, atributos) {
 
 export async function crearProducto(producto) {
   const resultado = await pool.query(
-    `INSERT INTO producto (nombre, descripcion, marca, activo, fecha_creacion, fecha_modificacion, id_categoria, foto_portada_url, es_destacado)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-     RETURNING id_producto, nombre, descripcion, marca, activo, fecha_creacion, fecha_modificacion, id_categoria, foto_portada_url, es_destacado`,
-    [producto.nombre, producto.descripcion, producto.marca, producto.estado === 'activo', producto.creadoEn, producto.actualizadoEn, producto.categoriaId, producto.fotoPortadaUrl, producto.esDestacado],
+    `INSERT INTO producto (nombre, descripcion, marca, activo, fecha_creacion, fecha_modificacion, id_categoria, foto_portada_url, es_destacado, imagen_por_opcion)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+     RETURNING id_producto, nombre, descripcion, marca, activo, fecha_creacion, fecha_modificacion, id_categoria, foto_portada_url, es_destacado, imagen_por_opcion`,
+    [producto.nombre, producto.descripcion, producto.marca, producto.estado === 'activo', producto.creadoEn, producto.actualizadoEn, producto.categoriaId, producto.fotoPortadaUrl, producto.esDestacado, producto.imagenPorOpcion === null ? null : JSON.stringify(producto.imagenPorOpcion)],
   ).catch((error) => {
     throw errorDesdePostgres(error, {
       '23503': { status: 400, texto: 'categoriaId no existe' },
@@ -177,7 +161,7 @@ export async function crearProducto(producto) {
 
 export async function listarProductos() {
   const resultado = await pool.query(
-    'SELECT id_producto, nombre, descripcion, marca, activo, fecha_creacion, fecha_modificacion, id_categoria, foto_portada_url, es_destacado FROM producto ORDER BY fecha_creacion, id_producto',
+    'SELECT id_producto, nombre, descripcion, marca, activo, fecha_creacion, fecha_modificacion, id_categoria, foto_portada_url, es_destacado, imagen_por_opcion FROM producto ORDER BY fecha_creacion, id_producto',
   )
   const cargadas = await cargarVariantesDeProductos(resultado.rows.map((fila) => String(fila.id_producto)))
   return resultado.rows.map((fila) => filasAProducto(fila, cargadas))
@@ -185,7 +169,7 @@ export async function listarProductos() {
 
 export async function buscarProductoPorId(id) {
   const resultado = await pool.query(
-    'SELECT id_producto, nombre, descripcion, marca, activo, fecha_creacion, fecha_modificacion, id_categoria, foto_portada_url, es_destacado FROM producto WHERE id_producto = $1',
+    'SELECT id_producto, nombre, descripcion, marca, activo, fecha_creacion, fecha_modificacion, id_categoria, foto_portada_url, es_destacado, imagen_por_opcion FROM producto WHERE id_producto = $1',
     [id],
   )
   if (resultado.rows.length === 0) return null
@@ -196,9 +180,9 @@ export async function buscarProductoPorId(id) {
 export async function guardarProducto(producto) {
   const resultado = await pool.query(
     `UPDATE producto
-     SET nombre = $2, descripcion = $3, marca = $4, activo = $5, fecha_modificacion = $6, id_categoria = $7, foto_portada_url = $8, es_destacado = $9
+     SET nombre = $2, descripcion = $3, marca = $4, activo = $5, fecha_modificacion = $6, id_categoria = $7, foto_portada_url = $8, es_destacado = $9, imagen_por_opcion = $10::jsonb
      WHERE id_producto = $1`,
-    [producto.id, producto.nombre, producto.descripcion, producto.marca, producto.estado === 'activo', producto.actualizadoEn, producto.categoriaId, producto.fotoPortadaUrl, producto.esDestacado],
+    [producto.id, producto.nombre, producto.descripcion, producto.marca, producto.estado === 'activo', producto.actualizadoEn, producto.categoriaId, producto.fotoPortadaUrl, producto.esDestacado, producto.imagenPorOpcion === null ? null : JSON.stringify(producto.imagenPorOpcion)],
   ).catch((error) => {
     throw errorDesdePostgres(error, {
       '23503': { status: 400, texto: 'categoriaId no existe' },
@@ -291,7 +275,6 @@ export async function actualizarVariante(productoId, varianteId, variante, opcio
         )
         fotos.push({ url: foto.url, esPrincipal: indice === indiceEfectivo })
       }
-      await limpiarFotoPortadaSiNoExiste(cliente, productoId)
     }
 
     await cliente.query('COMMIT')
@@ -322,9 +305,6 @@ export async function borrarVariante(productoId, varianteId) {
       'DELETE FROM variante WHERE id_producto = $1 AND id_variante = $2 RETURNING id_variante',
       [productoId, varianteId],
     )
-    if (resultado.rowCount === 1) {
-      await limpiarFotoPortadaSiNoExiste(cliente, productoId)
-    }
     await cliente.query('COMMIT')
     return resultado.rowCount === 1
   } catch (error) {
